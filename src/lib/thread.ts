@@ -243,9 +243,14 @@ export function buildThreadEntries(params: {
       }),
     ];
 
-    const lastAssistantIndex = entries.findLastIndex(
-      (entry) => entry.kind === "assistant" && entry.responseId === activeResponseId,
-    );
+    let lastAssistantIndex = -1;
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const entry = entries[i];
+      if (entry.kind === "assistant" && entry.responseId === activeResponseId) {
+        lastAssistantIndex = i;
+        break;
+      }
+    }
 
     const optimisticEntry: ThreadEntry = {
       key: "optimistic-user",

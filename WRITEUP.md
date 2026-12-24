@@ -19,7 +19,7 @@ Every V1 feature maps directly to one of those four problems and is powered by t
 - **Clarification & approval loop:** Sets `on_ambiguity: "ask"` and renders inline controls for `clarification` (single/multi-select options + free text) and `approval` (`approve` / `reject`), plus an opt-in **Confirm first** toggle (`reviewBeforeGenerating`). Handles `pending_submission` retry state if an answer saves while execution stalls.
 - **Reference uploads & URLs:** Local image/video files (up to 25 MB, MIME-checked) upload server-side via `fal.storage.upload()` so `FAL_KEY` never leaves the server. Public URLs attach directly as `input_image` / `input_file`.
 - **History & refresh recovery:** Conversation history loads via `agent.conversations.retrieve()` and `items.list()`. Storing `?c=<conversationId>` in the URL lets a browser reload mid-generation reopen the thread and reconnect to `GET /api/responses/[id]/stream`.
-- **Graceful errors:** Missing `FAL_KEY`, `401`/`402`/`403`/`404`/`429`, stream drops, and upload errors render clear recovery banners and preserve the user's draft prompt and attachments.
+- **Graceful errors:** Missing `FAL_KEY`, `401`/`402`/`403` (including `Account is locked` at zero credits), `404`/`429`, stream drops, and upload errors render clear recovery banners and preserve the user's draft prompt and attachments.
 
 ## 3. Version 2 — What I Left Out (Prioritized)
 
@@ -42,3 +42,4 @@ Every V1 feature maps directly to one of those four problems and is powered by t
 - **Snapshot streaming beats delta appending:** Every event from `agent.responses.stream()` is an atomic `AgentResponseView` snapshot. Replacing response state by ID (and deduplicating artifacts/operations) eliminates duplicate cards and race conditions on reconnect.
 - **Decouple stream abort from job cancellation:** Closing the SSE body does not cancel the remote fal run. Embracing that separation enabled clean refresh recovery while keeping cancellation an explicit user action.
 - **Handle signed-URL expiry and retry states early:** Generated media URLs carry expiration timestamps, and answers can land in `pending_submission` (`retry_input`). Building targeted recovery for both keeps long-running creative threads trustworthy.
+- **Dashboard presets vs. Agent SDK auth:** Testing live showed `fal.ai/dashboard/keys` does not list a standalone `AGENT` preset radio button (an `API` key returned `403: requires the AGENT preset permissions`, while `Full access` passed the gate), and a `$0.00` account returns `403: Account is locked` rather than `402`. Surfacing that exact case cleanly prevents confusing setup debugging.

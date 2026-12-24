@@ -83,9 +83,19 @@ export function formatAgentError(error: unknown): PublicApiError {
       };
     }
     if (status === 403) {
+      if (/account is locked/i.test(baseMessage)) {
+        return {
+          message:
+            "Your fal account is locked (usually due to zero credit balance). Add credits in your fal billing dashboard and try again.",
+          code: "ACCOUNT_LOCKED",
+          status: 403,
+          responseId: error.responseId,
+          retryable: false,
+        };
+      }
       return {
         message:
-          "Access denied (403). Your FAL_KEY may lack the AGENT permission preset or access to an enabled generation setting (try turning off 'Confirm before generating').",
+          "Access denied (403). Your FAL_KEY may lack the required agent permissions or access to an enabled generation setting (try turning off 'Confirm before generating').",
         code: "FORBIDDEN",
         status: 403,
         responseId: error.responseId,

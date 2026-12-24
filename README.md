@@ -56,7 +56,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-> **Note on SDK version:** `package.json` pins `@fal-ai/client` strictly to `1.11.0-alpha.4` because the `agent` client module (`src/agent/`) is shipped in that alpha release and is not present in `1.11.0-alpha.5`, `1.11.0-alpha.6`, or `1.11.0` stable at the time of writing.
+> **Note on SDK version & API keys:**
+> - `package.json` pins `@fal-ai/client` strictly to `1.11.0-alpha.4` because the `agent` client module (`src/agent/`) is shipped in that alpha release and is not present in `1.11.0-alpha.5`, `1.11.0-alpha.6`, or `1.11.0` stable at the time of writing.
+> - On `fal.ai/dashboard/keys`, the UI currently exposes `API`, `Full access`, and `Custom` (with no separate `AGENT` preset radio button). In testing against the live Agent endpoint, an `API` preset key returned `403: This API key requires the AGENT preset permissions`, while a `Full access` key cleared that check (avoid deploying a `Full access` key publicly without scoping). Accounts at `$0.00` balance return `403: Account is locked` until credits are added.
 
 ### Useful Scripts
 
