@@ -333,7 +333,7 @@ export function ThreadView({
                   <div
                     className={cn(
                       "grid gap-3",
-                      entry.artifacts.length > 1 ? "sm:grid-cols-2" : "grid-cols-1",
+                      entry.artifacts.length > 1 ? "sm:grid-cols-2" : "max-w-[460px] grid-cols-1",
                     )}
                   >
                     {entry.artifacts.map((artifact) => (

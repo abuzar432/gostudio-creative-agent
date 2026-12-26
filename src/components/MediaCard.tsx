@@ -70,14 +70,14 @@ export function MediaCard({
         <button
           type="button"
           onClick={() => onExpand(artifact)}
-          className="relative block w-full cursor-zoom-in overflow-hidden bg-black/40 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          className="relative block w-full cursor-zoom-in overflow-hidden bg-[var(--surface)] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
           aria-label="Open generated image preview"
         >
           <img
             src={media.url}
             alt="Generated creative image"
             onError={handleMediaError}
-            className="max-h-[460px] w-full object-contain transition duration-300 group-hover:scale-[1.01]"
+            className="block max-h-[540px] w-full object-contain transition duration-300 group-hover:scale-[1.01]"
           />
           {isFinal && (
             <span className="absolute left-3 top-3 rounded-full border border-emerald-400/30 bg-black/70 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300 backdrop-blur">
