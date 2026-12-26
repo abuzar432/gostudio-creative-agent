@@ -1,18 +1,29 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowUp,
+  Check,
   Film,
   ImageIcon,
   Link2,
   Loader2,
   Paperclip,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Square,
   X,
 } from "lucide-react";
+import {
+  getImageEditModelLabel,
+  getTextToImageModelLabel,
+  IMAGE_EDIT_MODELS,
+  TEXT_TO_IMAGE_MODELS,
+  type ImageEditModelId,
+  type TextToImageModelId,
+} from "@/lib/models";
 import type { AttachmentDraft, PublicError } from "@/lib/types";
 import { cn, inferMimeFromUrl, isValidHttpUrl, isVideoMimeOrUrl } from "@/lib/utils";
 
@@ -22,6 +33,10 @@ interface ComposerProps {
   attachments: AttachmentDraft[];
   onAddAttachment: (attachment: AttachmentDraft) => void;
   onRemoveAttachment: (id: string) => void;
+  imageModel: TextToImageModelId;
+  editModel: ImageEditModelId;
+  onImageModelChange: (id: TextToImageModelId) => void;
+  onEditModelChange: (id: ImageEditModelId) => void;
   reviewBeforeGenerating: boolean;
   onToggleReview: () => void;
   isBusy: boolean;
@@ -37,6 +52,10 @@ export function Composer({
   attachments,
   onAddAttachment,
   onRemoveAttachment,
+  imageModel,
+  editModel,
+  onImageModelChange,
+  onEditModelChange,
   reviewBeforeGenerating,
   onToggleReview,
   isBusy,
@@ -45,15 +64,18 @@ export function Composer({
   onCancel,
   onError,
 }: ComposerProps) {
+  const router = useRouter();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [isUploading, setIsUploading] = useState(false);
   const [urlPopoverOpen, setUrlPopoverOpen] = useState(false);
+  const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
   const [urlInput, setUrlInput] = useState("");
-  const [urlType, setUrlType] = useState<"image" | "video">("image");
   const [urlError, setUrlError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  const hasReferences = attachments.length > 0;
 
   // Auto-grow textarea height up to a sensible maximum.
   useEffect(() => {
@@ -74,6 +96,12 @@ export function Composer({
         body: formData,
       });
 
+      if (response.status === 401) {
+        router.replace("/login");
+        router.refresh();
+        return;
+      }
+
       const body = await response.json();
       if (!response.ok) {
         onError(
@@ -89,7 +117,7 @@ export function Composer({
 
       onAddAttachment({
         id: crypto.randomUUID(),
-        kind: body.kind,
+        kind: "image_url",
         url: body.url,
         label: body.fileName || file.name,
         mimeType: body.mimeType || file.type,
@@ -97,7 +125,7 @@ export function Composer({
       });
     } catch (error) {
       onError({
-        message: error instanceof Error ? error.message : "Failed to upload file.",
+        message: error instanceof Error ? error.message : "Failed to upload image.",
         code: "UPLOAD_ERROR",
         status: 500,
         retryable: true,
@@ -118,13 +146,17 @@ export function Composer({
     event.preventDefault();
     const cleaned = urlInput.trim();
     if (!isValidHttpUrl(cleaned)) {
-      setUrlError("Enter a valid public http:// or https:// URL.");
+      setUrlError("Enter a valid public http:// or https:// image URL.");
       return;
     }
 
     const mimeType = inferMimeFromUrl(cleaned);
-    const detectedVideo = isVideoMimeOrUrl(mimeType, cleaned) || urlType === "video";
-    let label = "Media URL";
+    if (isVideoMimeOrUrl(mimeType, cleaned)) {
+      setUrlError("Version 1 supports image URLs only. Video support is planned for Version 2.");
+      return;
+    }
+
+    let label = "Image URL";
     try {
       const seg = new URL(cleaned).pathname.split("/").filter(Boolean).pop();
       if (seg) label = decodeURIComponent(seg).slice(0, 28);
@@ -134,10 +166,10 @@ export function Composer({
 
     onAddAttachment({
       id: crypto.randomUUID(),
-      kind: detectedVideo ? "file_url" : "image_url",
+      kind: "image_url",
       url: cleaned,
       label,
-      mimeType: mimeType ?? (detectedVideo ? "video/mp4" : undefined),
+      mimeType,
       source: "url",
     });
 
@@ -147,17 +179,107 @@ export function Composer({
   };
 
   const canSend = prompt.trim().length > 0 && !isUploading && !isBusy;
+  const activeModelBadge = hasReferences
+    ? getImageEditModelLabel(editModel)
+    : getTextToImageModelLabel(imageModel);
 
   return (
     <div className="border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 pb-4 pt-3 backdrop-blur">
       <div className="relative mx-auto w-full max-w-3xl">
+        {modelPopoverOpen && (
+          <div className="mb-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3.5 shadow-xl">
+            <div className="flex items-center justify-between gap-2 pb-2.5">
+              <div>
+                <p className="text-xs font-semibold text-zinc-100">Model preferences</p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Image-only V1 · 6 approved models
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModelPopoverOpen(false)}
+                className="rounded p-1 text-[var(--text-muted)] hover:bg-white/10 hover:text-white"
+                aria-label="Close model picker"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                  Create (text-to-image)
+                </p>
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {TEXT_TO_IMAGE_MODELS.map((model) => {
+                    const active = model.id === imageModel;
+                    return (
+                      <button
+                        key={model.id}
+                        type="button"
+                        onClick={() => onImageModelChange(model.id)}
+                        className={cn(
+                          "flex items-start justify-between gap-2 rounded-xl border px-3 py-2 text-left transition",
+                          active
+                            ? "border-zinc-100 bg-zinc-100/10 text-white"
+                            : "border-[var(--border)] bg-[var(--bg)]/60 text-zinc-200 hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]",
+                        )}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium">{model.label}</p>
+                          <p className="truncate text-[10px] text-[var(--text-muted)]">
+                            {model.summary}
+                          </p>
+                        </div>
+                        {active && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                  Edit (with reference image)
+                </p>
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {IMAGE_EDIT_MODELS.map((model) => {
+                    const active = model.id === editModel;
+                    return (
+                      <button
+                        key={model.id}
+                        type="button"
+                        onClick={() => onEditModelChange(model.id)}
+                        className={cn(
+                          "flex items-start justify-between gap-2 rounded-xl border px-3 py-2 text-left transition",
+                          active
+                            ? "border-zinc-100 bg-zinc-100/10 text-white"
+                            : "border-[var(--border)] bg-[var(--bg)]/60 text-zinc-200 hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]",
+                        )}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium">{model.label}</p>
+                          <p className="truncate text-[10px] text-[var(--text-muted)]">
+                            {model.summary}
+                          </p>
+                        </div>
+                        {active && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {urlPopoverOpen && (
           <form
             onSubmit={handleAddUrl}
             className="mb-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3 shadow-xl"
           >
             <div className="flex items-center justify-between gap-2 pb-2">
-              <span className="text-xs font-medium text-zinc-200">Attach public media URL</span>
+              <span className="text-xs font-medium text-zinc-200">Attach public image URL</span>
               <button
                 type="button"
                 onClick={() => {
@@ -176,33 +298,18 @@ export function Composer({
                 type="url"
                 value={urlInput}
                 onChange={(event) => {
-                  const value = event.target.value;
-                  setUrlInput(value);
+                  setUrlInput(event.target.value);
                   setUrlError(null);
-                  if (isVideoMimeOrUrl(undefined, value)) {
-                    setUrlType("video");
-                  }
                 }}
                 placeholder="https://example.com/product.png"
                 className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-zinc-100 placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
               />
-              <div className="flex items-center gap-1.5">
-                <select
-                  value={urlType}
-                  onChange={(event) => setUrlType(event.target.value as "image" | "video")}
-                  aria-label="Media type"
-                  className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-xs text-zinc-200 focus:outline-none"
-                >
-                  <option value="image">Image</option>
-                  <option value="video">Video</option>
-                </select>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-zinc-100 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white"
-                >
-                  Attach
-                </button>
-              </div>
+              <button
+                type="submit"
+                className="rounded-xl bg-zinc-100 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white"
+              >
+                Attach
+              </button>
             </div>
             {urlError && <p className="mt-1.5 text-xs text-rose-300">{urlError}</p>}
           </form>
@@ -228,7 +335,7 @@ export function Composer({
         >
           {isDragging && (
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-black/70 text-xs font-medium text-zinc-100 backdrop-blur-[1px]">
-              Drop an image or video to attach as reference
+              Drop an image to attach as reference
             </div>
           )}
 
@@ -297,16 +404,16 @@ export function Composer({
                 if (canSend) onSubmit();
               }
             }}
-            placeholder="Describe an image or video, or ask to edit your reference…"
+            placeholder="Describe an image to create, or ask to edit your reference…"
             className="block max-h-[180px] w-full resize-none bg-transparent px-4 py-3.5 text-sm leading-relaxed text-zinc-100 placeholder:text-[var(--text-muted)] focus:outline-none"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 pb-2.5">
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                accept="image/png,image/jpeg,image/webp,image/gif"
                 multiple
                 className="hidden"
                 onChange={async (event) => {
@@ -319,7 +426,7 @@ export function Composer({
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
                 className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-zinc-100 disabled:opacity-50"
-                title="Upload image or video reference (max 25 MB)"
+                title="Upload image reference (max 15 MB)"
               >
                 <Paperclip className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Upload</span>
@@ -327,17 +434,38 @@ export function Composer({
 
               <button
                 type="button"
-                onClick={() => setUrlPopoverOpen((prev) => !prev)}
+                onClick={() => {
+                  setUrlPopoverOpen((prev) => !prev);
+                  setModelPopoverOpen(false);
+                }}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition hover:bg-[var(--surface-hover)] hover:text-zinc-100",
                   urlPopoverOpen
                     ? "bg-[var(--surface-elevated)] text-zinc-100"
                     : "text-[var(--text-secondary)]",
                 )}
-                title="Attach a public image or video URL"
+                title="Attach a public image URL"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">URL</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setModelPopoverOpen((prev) => !prev);
+                  setUrlPopoverOpen(false);
+                }}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition",
+                  modelPopoverOpen
+                    ? "border-[var(--border-strong)] bg-[var(--surface-elevated)] text-zinc-100"
+                    : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-zinc-100",
+                )}
+                title="Choose image creation or editing model"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span className="max-w-[130px] truncate">{activeModelBadge}</span>
               </button>
 
               <button
@@ -387,7 +515,7 @@ export function Composer({
         </div>
 
         <p className="mt-2 text-center text-[11px] text-[var(--text-muted)]">
-          Enter to send · Shift+Enter for a new line · Generations use your fal account credit
+          Enter to send · Shift+Enter for a new line · Image-only Version 1 (video in V2)
         </p>
       </div>
     </div>

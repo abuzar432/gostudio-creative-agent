@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "GoStudio Agent — AI Creative Studio",
   description:
-    "Describe what you want to create or edit, attach references, answer the agent's questions, and generate images and videos with the fal Agent SDK.",
+    "Describe images to create or edit, attach references, answer the agent's questions, and iterate in one thread with the fal Agent SDK.",
 };
 
 export default function RootLayout({

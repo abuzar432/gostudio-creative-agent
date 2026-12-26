@@ -1,6 +1,6 @@
 "use client";
 
-import { Clapperboard, ImagePlus, Layers, Sparkles } from "lucide-react";
+import { ImagePlus, Layers, Sparkles, Wand2 } from "lucide-react";
 
 interface StarterPrompt {
   title: string;
@@ -18,25 +18,25 @@ const STARTER_PROMPTS: StarterPrompt[] = [
     icon: ImagePlus,
   },
   {
-    title: "Short cinematic video",
-    description: "Text-to-video motion shot ready for social",
-    prompt:
-      "Generate a 5-second cinematic close-up video of rain droplets rolling down a neon-lit café window in Indiranagar at dusk, shallow depth of field.",
-    icon: Clapperboard,
-  },
-  {
-    title: "Plan a mini campaign",
-    description: "Let the agent clarify style and build step by step",
-    prompt:
-      "Help me create a visual launch concept for a specialty cold-brew coffee can. Ask me any quick questions you need before generating the hero shot.",
-    icon: Layers,
-  },
-  {
-    title: "Editorial fashion still",
+    title: "Editorial campaign still",
     description: "Bold art direction with crisp portrait framing",
     prompt:
       "Create a high-contrast editorial portrait of a street-style jacket in brushed aluminum tones against concrete brutalist architecture, shot on 50mm film.",
     icon: Sparkles,
+  },
+  {
+    title: "Plan a mini campaign",
+    description: "Let the agent clarify style before generating",
+    prompt:
+      "Help me create a visual launch hero image for a specialty cold-brew coffee can. Ask me quick clarifying questions before generating.",
+    icon: Layers,
+  },
+  {
+    title: "Generate & iterate",
+    description: "Start with a concept, then refine it in one click",
+    prompt:
+      "Generate a sleek wireless speaker on a walnut desk in warm dusk lighting, then suggest two edits we can try next.",
+    icon: Wand2,
   },
 ];
 
@@ -56,7 +56,7 @@ export function EmptyState({ configured, onSelectPrompt }: EmptyStateProps) {
         What do you want to create?
       </h1>
       <p className="mt-2.5 max-w-lg text-center text-sm leading-relaxed text-[var(--text-secondary)]">
-        Describe an image or video, or attach a reference photo, video, or URL. I&apos;ll ask
+        Describe an image to create, or attach a reference photo or URL to edit. I&apos;ll ask
         if anything is unclear, run generation tasks, and keep your iterations in one thread.
       </p>
 

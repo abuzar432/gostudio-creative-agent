@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AgentConversationItem, AgentResponseView } from "@fal-ai/client";
+import { requireApiAuth } from "@/lib/server/auth";
 import { formatAgentError, getFalClient, jsonError } from "@/lib/server/fal";
 
 export const runtime = "nodejs";
@@ -8,9 +9,12 @@ export const dynamic = "force-dynamic";
 const MAX_HISTORY_PAGES = 10;
 
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const authError = requireApiAuth(req);
+  if (authError) return authError;
+
   const { id } = await context.params;
   if (!id) {
     return Response.json(
@@ -76,6 +80,9 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const authError = requireApiAuth(req);
+  if (authError) return authError;
+
   const { id } = await context.params;
   let body: unknown;
   try {
@@ -120,9 +127,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const authError = requireApiAuth(req);
+  if (authError) return authError;
+
   const { id } = await context.params;
   try {
     const result = await getFalClient().agent.conversations.delete(id);

@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   Check,
   Loader2,
+  LogOut,
   MessageSquare,
   PanelLeftClose,
   Pencil,
@@ -19,22 +20,26 @@ interface SidebarProps {
   threads: ThreadSummary[];
   activeThreadId: string | null;
   open: boolean;
+  authEnabled: boolean;
   onCloseMobile: () => void;
   onNewChat: () => void;
   onSelectThread: (id: string) => void;
   onRenameThread: (id: string, title: string) => void;
   onDeleteThread: (id: string) => void;
+  onSignOut: () => void;
 }
 
 export function Sidebar({
   threads,
   activeThreadId,
   open,
+  authEnabled,
   onCloseMobile,
   onNewChat,
   onSelectThread,
   onRenameThread,
   onDeleteThread,
+  onSignOut,
 }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
@@ -218,9 +223,21 @@ export function Sidebar({
           )}
         </div>
 
-        <div className="border-t border-[var(--border)] px-4 py-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
-          Session list is saved locally in this browser. Threads and generated media load
-          from fal Agent.
+        <div className="space-y-2.5 border-t border-[var(--border)] px-4 py-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
+          <p>
+            Session list is saved locally in this browser. Threads and generated images load
+            from fal Agent.
+          </p>
+          {authEnabled && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-[var(--surface-hover)] hover:text-white"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign out
+            </button>
+          )}
         </div>
       </aside>
     </>

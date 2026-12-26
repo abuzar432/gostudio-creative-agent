@@ -1,27 +1,31 @@
 # GoStudio Agent
 
-An AI creative agent web app built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and the **fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`)**. Users describe images or videos in natural language, attach reference photos/videos/URLs, answer clarifying questions or approve plans inline, watch generation progress in real time, and return to past sessions and generated media.
+An image-first AI creative agent web app built with **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS**, and the **fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`)**. Users describe images in natural language, pick from the six approved create/edit models, attach reference images or URLs, answer clarifying questions or approve plans inline, track generation progress in real time, and return to past sessions and generated images.
 
 ---
 
-## Version 1 — Shipped Now
+## Version 1 — Shipped Now (Image Creation & Editing)
 
-- **End-to-end streaming chat thread:** Streams atomic response snapshots via `agent.responses.create()` + `agent.responses.stream()` over SSE, with one-click starter prompts for first-time users.
-- **Live progress, agent activity & cancel:** Renders `fal.operation` progress cards (progress bar, percentage when available, status messages), a collapsible timeline of visible tool/reasoning activity, and a **Stop** button wired to `agent.responses.cancel()`.
-- **Rich image & video cards with zero-reupload iteration:** Displays images with click-to-expand lightbox + download, videos in an inline player, auto-refreshes expired signed URLs via `agent.artifacts.retrieve()`, and provides a **Use as reference** button powered by `fal.input_artifact`.
-- **Interactive questions & approvals:** Renders inline option selectors and free-text inputs for `clarification` requests and **Approve & generate / Reject** buttons for `approval` requests (`agent.responses.answer()`), including recovery for `pending_submission` retries and an opt-in **Confirm first** composer toggle (`reviewBeforeGenerating`).
-- **Upload photos, videos, or URLs:** Local image/video uploads go through a server-side `/api/upload` route using `fal.storage.upload()` (25 MB limit, MIME validation); public `http(s)` URLs attach directly as `input_image` / `input_file`. Drag-and-drop supported.
-- **Conversation history & refresh recovery:** Sidebar to start, list, rename, delete, and reopen conversations (`agent.conversations`). Stores the active conversation ID in `?c=<id>` and local thread metadata in `localStorage` so reloading mid-generation reopens the thread and resumes the live stream automatically.
-- **Graceful error handling:** Translates missing keys, `401`/`402`/`403`/`404`/`429`, protocol errors, and stream drops into actionable banners with one-click retry and preserved drafts.
+- **End-to-end streaming chat thread:** Streams atomic `AgentResponseView` snapshots via `agent.responses.create()` + `agent.responses.stream()` over SSE, with starter prompts for first-time users.
+- **Scoped 6-model selector (image-only V1):** Routes text-to-image requests via `generation_settings_overrides.preferredModels["text-to-image"]` and image edits to the user's chosen edit model, strictly allowlisted on the server:
+  - **Create:** `fal-ai/flux/schnell` (default, fast & low-cost), `fal-ai/flux/dev`, `google/nano-banana-2.1`, `openai/gpt-image-2`
+  - **Edit:** `google/nano-banana-2.1/edit` (default), `openai/gpt-image-2/edit`
+- **Live progress, agent activity & cancel:** Renders `fal.operation` progress cards (shimmer/percentage states), a collapsible timeline of visible tool/reasoning activity, and a **Stop** button wired to `agent.responses.cancel()`.
+- **Rich image cards with zero-reupload iteration:** Click-to-expand lightbox + download, automatic refresh for expired signed URLs via `agent.artifacts.retrieve()`, and one-click **Use as reference** powered by `fal.input_artifact`.
+- **Interactive questions & approvals:** Sets `on_ambiguity: "ask"`, renders inline controls for `clarification` (option selectors + free text) and `approval` (`approve` / `reject`) via `agent.responses.answer()`, handles `pending_submission` retries, and exposes an opt-in **Confirm first** toggle (`reviewBeforeGenerating`).
+- **Upload reference images or URLs:** Drag-and-drop or file picker uploads go through `/api/upload` using `fal.storage.upload()` (15 MB cap, PNG/JPEG/WebP/GIF validation); public `http(s)` image URLs attach directly as `input_image`.
+- **Conversation history & refresh recovery:** Sidebar to start, list, rename, delete, and reopen threads (`agent.conversations`). Stores the active conversation ID in `?c=<id>` and local thread metadata in `localStorage` so reloading mid-generation reopens the thread and reconnects to the live stream.
+- **Optional reviewer login gate:** Setting `APP_LOGIN_ID` and `APP_LOGIN_PASSWORD` protects all pages and API routes (except `/login`, `/api/auth/*`, and `/api/health`) with an HMAC-SHA256 signed `HttpOnly` session cookie verified in `src/proxy.ts`, Server Components, and every route handler.
+- **Graceful error handling:** Translates missing keys, `401`/`402`/`403` (including `Account is locked` at zero credits), `404`/`429`, protocol errors, and stream drops into clear banners with retry and preserved drafts.
 
 ## Version 2 — What Comes Next (Prioritized)
 
-1. **User authentication & per-user database:** Essential before opening a public multi-tenant deployment so threads, uploads, and credit quotas stay isolated across users and sync across devices.
-2. **Explicit image/video model selector:** Gives power users deterministic control over speed, cost, and style when they already know the exact model they want instead of letting the agent choose.
-3. **Saved skills (one-click reusable recipes):** Turns repeatable creative workflows (e.g., product shot → lifestyle scene → 5s social reel) into instant one-click templates.
-4. **OpenUI structured forms:** Upgrades multi-question creative briefs and approval steps from simple inline cards into richer dynamic forms.
-5. **Audio & 3D generation players:** Adds dedicated waveform players and interactive 3D viewers so full multi-modal campaigns live natively in one thread.
-6. **Pre-run cost estimate & usage ledger:** Shows estimated spend before generation and cumulative thread cost using `agent.conversations.generationSummary()` to eliminate billing surprises.
+1. **Video generation & inline editing:** Excluded from V1 because the assignment key is image-only; `MediaCard` and `Lightbox` already include video playback scaffolding so video can ship cleanly once enabled.
+2. **Multi-user authentication & per-user database:** Upgrades V1's single reviewer login + `localStorage` thread index into full accounts with cross-device sync and per-user quotas.
+3. **Pre-run cost estimate & usage ledger:** Surfaces per-thread spend using `agent.conversations.generationSummary()` and estimated cost before running higher-priced models.
+4. **Saved skills (one-click reusable recipes):** Turns repeatable creative workflows (e.g., studio hero → lifestyle background → social crop) into one-click templates.
+5. **OpenUI structured forms:** Upgrades multi-question creative briefs and approval steps from simple inline cards into richer dynamic forms.
+6. **Audio & 3D generation players:** Adds dedicated waveform players and interactive 3D viewers for full multi-modal campaigns.
 
 ---
 
@@ -29,13 +33,18 @@ An AI creative agent web app built with **Next.js (App Router)**, **TypeScript**
 
 - **Node.js `22.22+`** (required by the fal Agent SDK alpha; tested on Node `24.14.1`)
 - **npm**
-- A **fal.ai** account with a small credit balance and an API key created with the **`AGENT`** permission preset
+- A **fal.ai** API key with Agent access (`FAL_KEY`)
 
 ## Environment Variables
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `FAL_KEY` | Yes | Server-side fal API key with the **`AGENT`** permission preset. Never exposed to the browser. |
+| `FAL_KEY` | Yes | Server-side fal API key with Agent access. Never exposed to the browser. |
+| `APP_LOGIN_ID` | Recommended (hosted) | Login ID for the private reviewer sign-in gate. |
+| `APP_LOGIN_PASSWORD` | Recommended (hosted) | Password for the private reviewer sign-in gate. |
+| `AUTH_SECRET` | Optional | Random 32+ char hex secret for signing session cookies. Derived deterministically if omitted. |
+
+> When both `APP_LOGIN_ID` and `APP_LOGIN_PASSWORD` are unset (for quick local runs), the login gate stays disabled. When both are set (recommended for any hosted link), every page and API route requires sign-in.
 
 ## Setup & Run Locally
 
@@ -43,12 +52,11 @@ An AI creative agent web app built with **Next.js (App Router)**, **TypeScript**
 # 1. Install dependencies
 npm install
 
-# 2. Create your local environment file
+# 2. Copy the environment template
 cp .env.example .env.local
-# On Windows PowerShell: Copy-Item .env.example .env.local
+# Windows PowerShell: Copy-Item .env.example .env.local
 
-# 3. Add your fal API key (AGENT preset) to .env.local
-# FAL_KEY=your_key_here
+# 3. Fill in FAL_KEY (and optionally APP_LOGIN_ID / APP_LOGIN_PASSWORD / AUTH_SECRET)
 
 # 4. Start the development server
 npm run dev
@@ -56,9 +64,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-> **Note on SDK version & API keys:**
-> - `package.json` pins `@fal-ai/client` strictly to `1.11.0-alpha.4` because the `agent` client module (`src/agent/`) is shipped in that alpha release and is not present in `1.11.0-alpha.5`, `1.11.0-alpha.6`, or `1.11.0` stable at the time of writing.
-> - On `fal.ai/dashboard/keys`, the UI currently exposes `API`, `Full access`, and `Custom` (with no separate `AGENT` preset radio button). In testing against the live Agent endpoint, an `API` preset key returned `403: This API key requires the AGENT preset permissions`, while a `Full access` key cleared that check (avoid deploying a `Full access` key publicly without scoping). Accounts at `$0.00` balance return `403: Account is locked` until credits are added.
+> **SDK & auth notes from live testing:**
+> - `package.json` pins `@fal-ai/client` strictly to `1.11.0-alpha.4` because the `agent` client module (`src/agent/`) is present there and omitted from `1.11.0-alpha.5`, `1.11.0-alpha.6`, and `1.11.0` stable at the time of building.
+> - On `fal.ai/dashboard/keys`, the UI does not expose a separate `AGENT` preset radio button; an `API` key returned `403: This API key requires the AGENT preset permissions`, and accounts at `$0.00` balance return `403: Account is locked`.
 
 ### Useful Scripts
 
@@ -71,44 +79,51 @@ npm start           # Run production build locally
 
 ## Access & Deployment Notes
 
-- **No login required:** A reviewer can open the app and start chatting immediately (assuming `FAL_KEY` is configured on the server).
-- **Deploying to Vercel:** Import the repository, set `FAL_KEY` in Project Settings → Environment Variables, and deploy. No database or external storage service is required for V1.
-- **Privacy trade-off:** Because V1 has no user accounts, the sidebar indexes only conversation IDs created in that browser (`localStorage`) rather than calling `agent.conversations.list()` globally.
+- **Live deployment (Vercel):** Import the repository, set `FAL_KEY`, `APP_LOGIN_ID`, `APP_LOGIN_PASSWORD`, and `AUTH_SECRET` in Project Settings → Environment Variables, and deploy. No database is required for V1.
+- **Privacy & key hygiene:** Because V1 indexes only conversation IDs created in the reviewer's browser (`localStorage`), it does not expose global `agent.conversations.list()` history. `FAL_KEY` is read strictly inside server route handlers.
 
 ## Project Structure
 
 ```text
 src/
+├── proxy.ts                               # Next.js 16 optimistic auth redirect/401 guard
 ├── app/
-│   ├── api/
-│   │   ├── health/route.ts                # Checks whether FAL_KEY is configured
-│   │   ├── chat/route.ts                  # Creates agent response + streams SSE snapshots
-│   │   ├── upload/route.ts                # Validates & uploads local media via fal.storage
-│   │   ├── artifacts/[id]/route.ts        # Refreshes expiring artifact URLs
-│   │   ├── conversations/[id]/route.ts    # Hydrates history, renames, deletes threads
-│   │   └── responses/[id]/
-│   │       ├── stream/route.ts            # Reconnects SSE stream for active runs
-│   │       ├── answer/route.ts            # Submits clarification/approval + resumes stream
-│   │       └── cancel/route.ts            # Cancels an in-flight agent run
+│   ├── login/page.tsx                     # Reviewer sign-in page
+│   ├── page.tsx                           # Authenticated studio entry (server guard)
 │   ├── globals.css                        # Dark studio theme tokens & animations
 │   ├── layout.tsx                         # App metadata & shell
-│   └── page.tsx                           # Entry page
+│   └── api/
+│       ├── health/route.ts                # Boolean FAL_KEY configuration check
+│       ├── auth/login/route.ts            # Constant-time credential verify + HttpOnly cookie
+│       ├── auth/logout/route.ts           # Clears session cookie
+│       ├── chat/route.ts                  # Creates response (allowlisted models) + SSE stream
+│       ├── upload/route.ts                # Validates & uploads images via fal.storage
+│       ├── artifacts/[id]/route.ts        # Refreshes expiring artifact URLs
+│       ├── conversations/[id]/route.ts    # Hydrates history, renames, deletes threads
+│       └── responses/[id]/
+│           ├── stream/route.ts            # Reconnects SSE stream for active runs
+│           ├── answer/route.ts            # Submits clarification/approval + resumes stream
+│           └── cancel/route.ts            # Cancels an in-flight agent run
 ├── components/
-│   ├── StudioApp.tsx                      # Top-level state, SSE, URL recovery
-│   ├── Sidebar.tsx                        # Session list, rename/delete, new session
-│   ├── EmptyState.tsx                     # First-run welcome & starter prompts
+│   ├── StudioApp.tsx                      # Top-level state, SSE, model prefs, URL recovery
+│   ├── LoginForm.tsx                      # Dark studio login form
+│   ├── Sidebar.tsx                        # Session list, rename/delete, sign out
+│   ├── EmptyState.tsx                     # First-run welcome & image starter prompts
 │   ├── ThreadView.tsx                     # Messages, plans, errors, smart auto-scroll
-│   ├── MediaCard.tsx                      # Image/video cards, download, artifact refresh
+│   ├── MediaCard.tsx                      # Image cards, download, artifact refresh
 │   ├── Lightbox.tsx                       # Full-screen media preview modal
 │   ├── OperationCard.tsx                  # Live generation progress card
 │   ├── ActivityDrawer.tsx                 # Collapsible tool/reasoning step timeline
 │   ├── InputRequestCard.tsx               # Inline clarification & approval controls
-│   └── Composer.tsx                       # Prompt input, upload, URL attach, confirm toggle
+│   └── Composer.tsx                       # Prompt input, upload, URL, model picker, confirm toggle
 └── lib/
-    ├── server/fal.ts                      # Server-only fal client, errors, SSE helper
+    ├── models.ts                          # Strict 6-model allowlist (4 create, 2 edit)
     ├── types.ts                           # Shared client/UI types
     ├── thread.ts                          # Duplicate-free snapshot/history projection
     ├── storage.ts                         # Safe localStorage helpers
     ├── sse.ts                             # Incremental SSE stream reader
-    └── utils.ts                           # Formatting & URL/MIME helpers
+    ├── utils.ts                           # Formatting & URL/MIME helpers
+    └── server/
+        ├── auth.ts                        # HMAC session signing & timingSafeEqual verification
+        └── fal.ts                         # Server-only fal client, errors, SSE helper
 ```

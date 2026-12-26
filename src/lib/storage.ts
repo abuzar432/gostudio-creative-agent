@@ -1,7 +1,17 @@
+import {
+  DEFAULT_IMAGE_EDIT_MODEL,
+  DEFAULT_TEXT_TO_IMAGE_MODEL,
+  IMAGE_EDIT_MODEL_IDS,
+  TEXT_TO_IMAGE_MODEL_IDS,
+  type ImageEditModelId,
+  type TextToImageModelId,
+} from "./models";
 import type { ThreadSummary } from "./types";
 
 const THREADS_KEY = "gostudio.agent.threads.v1";
 const REVIEW_PREF_KEY = "gostudio.agent.reviewBeforeGenerating.v1";
+const IMAGE_MODEL_KEY = "gostudio.agent.imageModel.v1";
+const EDIT_MODEL_KEY = "gostudio.agent.editModel.v1";
 
 function isBrowser(): boolean {
   return typeof window !== "undefined";
@@ -84,6 +94,51 @@ export function saveReviewPreference(enabled: boolean): void {
   if (!isBrowser()) return;
   try {
     window.localStorage.setItem(REVIEW_PREF_KEY, String(enabled));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function loadModelPreferences(): {
+  imageModel: TextToImageModelId;
+  editModel: ImageEditModelId;
+} {
+  if (!isBrowser()) {
+    return {
+      imageModel: DEFAULT_TEXT_TO_IMAGE_MODEL,
+      editModel: DEFAULT_IMAGE_EDIT_MODEL,
+    };
+  }
+  try {
+    const rawImage = window.localStorage.getItem(IMAGE_MODEL_KEY);
+    const rawEdit = window.localStorage.getItem(EDIT_MODEL_KEY);
+    const imageModel = (TEXT_TO_IMAGE_MODEL_IDS as readonly string[]).includes(rawImage ?? "")
+      ? (rawImage as TextToImageModelId)
+      : DEFAULT_TEXT_TO_IMAGE_MODEL;
+    const editModel = (IMAGE_EDIT_MODEL_IDS as readonly string[]).includes(rawEdit ?? "")
+      ? (rawEdit as ImageEditModelId)
+      : DEFAULT_IMAGE_EDIT_MODEL;
+    return { imageModel, editModel };
+  } catch {
+    return {
+      imageModel: DEFAULT_TEXT_TO_IMAGE_MODEL,
+      editModel: DEFAULT_IMAGE_EDIT_MODEL,
+    };
+  }
+}
+
+export function saveModelPreferences(prefs: {
+  imageModel?: TextToImageModelId;
+  editModel?: ImageEditModelId;
+}): void {
+  if (!isBrowser()) return;
+  try {
+    if (prefs.imageModel) {
+      window.localStorage.setItem(IMAGE_MODEL_KEY, prefs.imageModel);
+    }
+    if (prefs.editModel) {
+      window.localStorage.setItem(EDIT_MODEL_KEY, prefs.editModel);
+    }
   } catch {
     // Ignore storage errors.
   }

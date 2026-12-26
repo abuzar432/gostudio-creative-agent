@@ -1,6 +1,13 @@
 import { z } from "zod";
 import type { AgentInputContent, AgentRequest } from "@fal-ai/client";
 import {
+  DEFAULT_IMAGE_EDIT_MODEL,
+  DEFAULT_TEXT_TO_IMAGE_MODEL,
+  IMAGE_EDIT_MODEL_IDS,
+  TEXT_TO_IMAGE_MODEL_IDS,
+} from "@/lib/models";
+import { requireApiAuth } from "@/lib/server/auth";
+import {
   createSseResponse,
   getFalClient,
   isResponseFinishedOrPaused,
@@ -31,6 +38,8 @@ const ChatRequestSchema = z.object({
   conversationId: z.string().min(1).optional(),
   prompt: z.string().trim().min(1, "Please enter a prompt.").max(8000),
   attachments: z.array(AttachmentSchema).max(8).optional(),
+  imageModel: z.enum(TEXT_TO_IMAGE_MODEL_IDS).optional(),
+  editModel: z.enum(IMAGE_EDIT_MODEL_IDS).optional(),
   reviewBeforeGenerating: z.boolean().optional(),
   idempotencyKey: z.string().min(1).max(200).optional(),
 });
@@ -70,6 +79,9 @@ function buildAgentInput(
 }
 
 export async function POST(req: Request) {
+  const authError = requireApiAuth(req);
+  if (authError) return authError;
+
   let body: unknown;
   try {
     body = await req.json();
@@ -109,20 +121,38 @@ export async function POST(req: Request) {
     return jsonError(error);
   }
 
-  const { conversationId, prompt, attachments = [], reviewBeforeGenerating, idempotencyKey } =
-    parsed.data;
+  const {
+    conversationId,
+    prompt,
+    attachments = [],
+    imageModel = DEFAULT_TEXT_TO_IMAGE_MODEL,
+    editModel = DEFAULT_IMAGE_EDIT_MODEL,
+    reviewBeforeGenerating,
+    idempotencyKey,
+  } = parsed.data;
 
+  // Use the official SDK override for text-to-image routing (tested live against
+  // fal-ai/flux/schnell). Avoid bracketed system-style suffixes because fal's
+  // content screen flags them as instruction overrides.
   const falOptions: NonNullable<AgentRequest["fal"]> = {
     on_ambiguity: "ask",
-    // Only send generation_settings_overrides when explicitly toggled on, because
-    // the SDK notes unavailable controls can return 403 depending on account access.
-    ...(reviewBeforeGenerating
-      ? { generation_settings_overrides: { reviewBeforeGenerating: true } }
-      : {}),
+    generation_settings_overrides: {
+      preferredModels: { "text-to-image": imageModel },
+      ...(reviewBeforeGenerating ? { reviewBeforeGenerating: true } : {}),
+    },
   };
 
+  // AgentGenerationTask exposes `text-to-image` (not `image-to-image`) in
+  // preferredModels, so when references are attached we append a plain-language
+  // model preference if the user did not already name an edit model.
+  const mentionsModel = IMAGE_EDIT_MODEL_IDS.some((id) => prompt.includes(id));
+  const finalPrompt =
+    attachments.length > 0 && !mentionsModel
+      ? `${prompt} (Use ${editModel} for editing.)`
+      : prompt;
+
   const agentRequest: AgentRequest = {
-    input: buildAgentInput(prompt, attachments),
+    input: buildAgentInput(finalPrompt, attachments),
     fal: falOptions,
     ...(conversationId ? { conversation: conversationId } : {}),
   };

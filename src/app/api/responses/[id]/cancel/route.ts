@@ -1,12 +1,16 @@
+import { requireApiAuth } from "@/lib/server/auth";
 import { getFalClient, jsonError } from "@/lib/server/fal";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const authError = requireApiAuth(req);
+  if (authError) return authError;
+
   const { id } = await context.params;
   if (!id) {
     return Response.json(

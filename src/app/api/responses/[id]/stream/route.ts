@@ -1,3 +1,4 @@
+import { requireApiAuth } from "@/lib/server/auth";
 import {
   createSseResponse,
   getFalClient,
@@ -12,6 +13,9 @@ export async function GET(
   req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const authError = requireApiAuth(req);
+  if (authError) return authError;
+
   const { id } = await context.params;
   if (!id) {
     return Response.json(

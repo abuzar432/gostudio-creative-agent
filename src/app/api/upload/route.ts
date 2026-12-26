@@ -1,9 +1,10 @@
+import { requireApiAuth } from "@/lib/server/auth";
 import { getFalClient, jsonError } from "@/lib/server/fal";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB
 
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/png",
@@ -12,14 +13,10 @@ const ALLOWED_IMAGE_TYPES = new Set([
   "image/gif",
 ]);
 
-const ALLOWED_VIDEO_TYPES = new Set([
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
-  "video/x-m4v",
-]);
-
 export async function POST(req: Request) {
+  const authError = requireApiAuth(req);
+  if (authError) return authError;
+
   let fal;
   try {
     fal = getFalClient();
@@ -77,7 +74,7 @@ export async function POST(req: Request) {
     return Response.json(
       {
         error: {
-          message: "File exceeds the 25 MB upload limit. Please upload a smaller image or video clip.",
+          message: "Image exceeds the 15 MB upload limit. Please upload a smaller file.",
           code: "FILE_TOO_LARGE",
           status: 413,
           retryable: false,
@@ -89,14 +86,15 @@ export async function POST(req: Request) {
 
   const mimeType = file.type.toLowerCase();
   const isImage = ALLOWED_IMAGE_TYPES.has(mimeType);
-  const isVideo = ALLOWED_VIDEO_TYPES.has(mimeType);
 
-  if (!isImage && !isVideo) {
+  if (!isImage) {
+    const isVideo = mimeType.startsWith("video/");
     return Response.json(
       {
         error: {
-          message:
-            "Unsupported file type. Upload a PNG, JPEG, WebP, GIF image or an MP4, WebM, MOV video.",
+          message: isVideo
+            ? "Version 1 supports image creation and editing only (PNG, JPEG, WebP, GIF). Video support is planned for Version 2."
+            : "Unsupported file type. Upload a PNG, JPEG, WebP, or GIF image.",
           code: "UNSUPPORTED_MEDIA_TYPE",
           status: 415,
           retryable: false,
@@ -112,7 +110,7 @@ export async function POST(req: Request) {
       url,
       mimeType,
       fileName: file.name,
-      kind: isImage ? "image_url" : "file_url",
+      kind: "image_url",
     });
   } catch (error) {
     return jsonError(error);

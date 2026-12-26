@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, PanelLeft, Plus } from "lucide-react";
 import type {
   AgentAnswer,
@@ -21,9 +22,17 @@ import {
   isResponseAwaitingInput,
 } from "@/lib/thread";
 import {
+  DEFAULT_IMAGE_EDIT_MODEL,
+  DEFAULT_TEXT_TO_IMAGE_MODEL,
+  type ImageEditModelId,
+  type TextToImageModelId,
+} from "@/lib/models";
+import {
+  loadModelPreferences,
   loadReviewPreference,
   loadThreads,
   removeThread,
+  saveModelPreferences,
   saveReviewPreference,
   upsertThread,
 } from "@/lib/storage";
@@ -67,7 +76,8 @@ function attachmentsToInputContent(
   return [{ role: "user", content }];
 }
 
-export function StudioApp() {
+export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [configured, setConfigured] = useState<boolean | null>(null);
 
@@ -80,6 +90,8 @@ export function StudioApp() {
 
   const [prompt, setPrompt] = useState("");
   const [attachments, setAttachments] = useState<AttachmentDraft[]>([]);
+  const [imageModel, setImageModel] = useState<TextToImageModelId>(DEFAULT_TEXT_TO_IMAGE_MODEL);
+  const [editModel, setEditModel] = useState<ImageEditModelId>(DEFAULT_IMAGE_EDIT_MODEL);
   const [reviewBeforeGenerating, setReviewBeforeGenerating] = useState(false);
 
   const [isLoadingThread, setIsLoadingThread] = useState(false);
@@ -93,6 +105,11 @@ export function StudioApp() {
   const [streamError, setStreamError] = useState<PublicError | null>(null);
   const [lastAttempt, setLastAttempt] = useState<LastAttempt | null>(null);
   const [lightboxArtifact, setLightboxArtifact] = useState<AgentArtifact | null>(null);
+
+  const redirectToLogin = useCallback(() => {
+    router.replace("/login");
+    router.refresh();
+  }, [router]);
 
   const abortRef = useRef<AbortController | null>(null);
   const activeThreadIdRef = useRef<string | null>(null);
@@ -217,6 +234,10 @@ export function StudioApp() {
           signal: controller.signal,
         });
 
+        if (res.status === 401) {
+          redirectToLogin();
+          return;
+        }
         if (!res.ok) {
           setStreamError(await readJsonError(res));
           setIsStreaming(false);
@@ -245,7 +266,7 @@ export function StudioApp() {
         setIsStreaming(false);
       }
     },
-    [applySseEvent, stopLocalObservation],
+    [applySseEvent, redirectToLogin, stopLocalObservation],
   );
 
   const handleSelectThread = useCallback(
@@ -266,6 +287,10 @@ export function StudioApp() {
         const res = await fetch(`/api/conversations/${encodeURIComponent(threadId)}`, {
           cache: "no-store",
         });
+        if (res.status === 401) {
+          redirectToLogin();
+          return;
+        }
         if (!res.ok) {
           const err = await readJsonError(res);
           setStreamError(err);
@@ -331,7 +356,7 @@ export function StudioApp() {
         }
       }
     },
-    [reconnectStream, stopLocalObservation, syncConversationUrl],
+    [reconnectStream, redirectToLogin, stopLocalObservation, syncConversationUrl],
   );
 
   const handleNewChat = useCallback(() => {
@@ -357,9 +382,12 @@ export function StudioApp() {
     const init = async () => {
       const savedThreads = loadThreads();
       const savedReview = loadReviewPreference();
+      const savedModels = loadModelPreferences();
       if (!cancelled) {
         setThreads(savedThreads);
         setReviewBeforeGenerating(savedReview);
+        setImageModel(savedModels.imageModel);
+        setEditModel(savedModels.editModel);
         if (window.innerWidth < 768) {
           setSidebarOpen(false);
         }
@@ -434,11 +462,17 @@ export function StudioApp() {
                 ...(attachment.mimeType ? { mimeType: attachment.mimeType } : {}),
               };
             }),
+            imageModel,
+            editModel,
             reviewBeforeGenerating,
             idempotencyKey: crypto.randomUUID(),
           }),
         });
 
+        if (res.status === 401) {
+          redirectToLogin();
+          return;
+        }
         if (!res.ok) {
           const err = await readJsonError(res);
           setStreamError(err);
@@ -479,7 +513,15 @@ export function StudioApp() {
         setIsStreaming(false);
       }
     },
-    [applySseEvent, isStreaming, reviewBeforeGenerating, stopLocalObservation],
+    [
+      applySseEvent,
+      editModel,
+      imageModel,
+      isStreaming,
+      redirectToLogin,
+      reviewBeforeGenerating,
+      stopLocalObservation,
+    ],
   );
 
   const handleSubmit = useCallback(() => {
@@ -519,6 +561,10 @@ export function StudioApp() {
           }),
         });
 
+        if (res.status === 401) {
+          redirectToLogin();
+          return;
+        }
         if (!res.ok) {
           setStreamError(await readJsonError(res));
           setIsStreaming(false);
@@ -558,7 +604,7 @@ export function StudioApp() {
         setIsStreaming(false);
       }
     },
-    [applySseEvent, stopLocalObservation],
+    [applySseEvent, redirectToLogin, stopLocalObservation],
   );
 
   const handleCancel = useCallback(async () => {
@@ -680,6 +726,22 @@ export function StudioApp() {
     });
   }, []);
 
+  const handleImageModelChange = useCallback((next: TextToImageModelId) => {
+    setImageModel(next);
+    saveModelPreferences({ imageModel: next });
+  }, []);
+
+  const handleEditModelChange = useCallback((next: ImageEditModelId) => {
+    setEditModel(next);
+    saveModelPreferences({ editModel: next });
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    stopLocalObservation();
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    redirectToLogin();
+  }, [redirectToLogin, stopLocalObservation]);
+
   const entries = useMemo(
     () =>
       buildThreadEntries({
@@ -701,11 +763,13 @@ export function StudioApp() {
         threads={threads}
         activeThreadId={activeThreadId}
         open={sidebarOpen}
+        authEnabled={authEnabled}
         onCloseMobile={() => setSidebarOpen(false)}
         onNewChat={handleNewChat}
         onSelectThread={(id) => void handleSelectThread(id)}
         onRenameThread={(id, title) => void handleRenameThread(id, title)}
         onDeleteThread={(id) => void handleDeleteThread(id)}
+        onSignOut={() => void handleSignOut()}
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
@@ -792,6 +856,10 @@ export function StudioApp() {
           onRemoveAttachment={(id) =>
             setAttachments((prev) => prev.filter((item) => item.id !== id))
           }
+          imageModel={imageModel}
+          editModel={editModel}
+          onImageModelChange={handleImageModelChange}
+          onEditModelChange={handleEditModelChange}
           reviewBeforeGenerating={reviewBeforeGenerating}
           onToggleReview={handleToggleReview}
           isBusy={isBusy}
