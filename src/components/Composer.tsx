@@ -10,6 +10,7 @@ import {
   Link2,
   Loader2,
   Paperclip,
+  Ratio,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -17,10 +18,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  ASPECT_RATIO_OPTIONS,
+  getAspectRatioShortLabel,
   getImageEditModelLabel,
   getTextToImageModelLabel,
   IMAGE_EDIT_MODELS,
   TEXT_TO_IMAGE_MODELS,
+  type AspectRatioValue,
   type ImageEditModelId,
   type TextToImageModelId,
 } from "@/lib/models";
@@ -35,8 +39,10 @@ interface ComposerProps {
   onRemoveAttachment: (id: string) => void;
   imageModel: TextToImageModelId;
   editModel: ImageEditModelId;
+  aspectRatio: AspectRatioValue;
   onImageModelChange: (id: TextToImageModelId) => void;
   onEditModelChange: (id: ImageEditModelId) => void;
+  onAspectRatioChange: (value: AspectRatioValue) => void;
   reviewBeforeGenerating: boolean;
   onToggleReview: () => void;
   isBusy: boolean;
@@ -54,8 +60,10 @@ export function Composer({
   onRemoveAttachment,
   imageModel,
   editModel,
+  aspectRatio,
   onImageModelChange,
   onEditModelChange,
+  onAspectRatioChange,
   reviewBeforeGenerating,
   onToggleReview,
   isBusy,
@@ -71,6 +79,7 @@ export function Composer({
   const [isUploading, setIsUploading] = useState(false);
   const [urlPopoverOpen, setUrlPopoverOpen] = useState(false);
   const [modelPopoverOpen, setModelPopoverOpen] = useState(false);
+  const [ratioPopoverOpen, setRatioPopoverOpen] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -178,14 +187,72 @@ export function Composer({
     setUrlPopoverOpen(false);
   };
 
+  const closeOtherPopovers = (keep: "url" | "model" | "ratio") => {
+    if (keep !== "url") setUrlPopoverOpen(false);
+    if (keep !== "model") setModelPopoverOpen(false);
+    if (keep !== "ratio") setRatioPopoverOpen(false);
+  };
+
   const canSend = prompt.trim().length > 0 && !isUploading && !isBusy;
   const activeModelBadge = hasReferences
     ? getImageEditModelLabel(editModel)
     : getTextToImageModelLabel(imageModel);
+  const ratioShortLabel = getAspectRatioShortLabel(aspectRatio);
 
   return (
     <div className="border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 pb-4 pt-3 backdrop-blur">
       <div className="relative mx-auto w-full max-w-3xl">
+        {ratioPopoverOpen && (
+          <div className="mb-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3.5 shadow-xl">
+            <div className="flex items-center justify-between gap-2 pb-2.5">
+              <div>
+                <p className="text-xs font-semibold text-zinc-100">Image shape</p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Pick the aspect ratio before generating so you don&apos;t waste credits
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRatioPopoverOpen(false)}
+                className="rounded p-1 text-[var(--text-muted)] hover:bg-white/10 hover:text-white"
+                aria-label="Close aspect ratio picker"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="grid gap-1.5 sm:grid-cols-3">
+              {ASPECT_RATIO_OPTIONS.map((option) => {
+                const active = option.id === aspectRatio;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => {
+                      onAspectRatioChange(option.id);
+                      setRatioPopoverOpen(false);
+                    }}
+                    className={cn(
+                      "flex items-start justify-between gap-2 rounded-xl border px-3 py-2 text-left transition",
+                      active
+                        ? "border-zinc-100 bg-zinc-100/10 text-white"
+                        : "border-[var(--border)] bg-[var(--bg)]/60 text-zinc-200 hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]",
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium">{option.label}</p>
+                      <p className="truncate text-[10px] text-[var(--text-muted)]">
+                        {option.useCase}
+                      </p>
+                    </div>
+                    {active && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {modelPopoverOpen && (
           <div className="mb-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3.5 shadow-xl">
             <div className="flex items-center justify-between gap-2 pb-2.5">
@@ -208,7 +275,7 @@ export function Composer({
             <div className="space-y-3">
               <div>
                 <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                  Create (text-to-image)
+                  Create (from text)
                 </p>
                 <div className="grid gap-1.5 sm:grid-cols-2">
                   {TEXT_TO_IMAGE_MODELS.map((model) => {
@@ -239,8 +306,11 @@ export function Composer({
               </div>
 
               <div>
-                <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                  Edit (with reference image)
+                <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                  Edit (with a photo)
+                </p>
+                <p className="mb-1.5 mt-0.5 text-[11px] text-[var(--text-muted)]">
+                  Used automatically when you attach or reference an image.
                 </p>
                 <div className="grid gap-1.5 sm:grid-cols-2">
                   {IMAGE_EDIT_MODELS.map((model) => {
@@ -313,6 +383,13 @@ export function Composer({
             </div>
             {urlError && <p className="mt-1.5 text-xs text-rose-300">{urlError}</p>}
           </form>
+        )}
+
+        {reviewBeforeGenerating && (
+          <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-3 py-1.5 text-[11px] text-amber-200">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+            <span>The agent will ask your approval before generating an image.</span>
+          </div>
         )}
 
         <div
@@ -426,7 +503,7 @@ export function Composer({
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
                 className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-zinc-100 disabled:opacity-50"
-                title="Upload image reference (max 15 MB)"
+                title="Upload your own image to edit or use as inspiration (max 15 MB)"
               >
                 <Paperclip className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Upload</span>
@@ -435,8 +512,8 @@ export function Composer({
               <button
                 type="button"
                 onClick={() => {
+                  closeOtherPopovers("url");
                   setUrlPopoverOpen((prev) => !prev);
-                  setModelPopoverOpen(false);
                 }}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition hover:bg-[var(--surface-hover)] hover:text-zinc-100",
@@ -444,7 +521,7 @@ export function Composer({
                     ? "bg-[var(--surface-elevated)] text-zinc-100"
                     : "text-[var(--text-secondary)]",
                 )}
-                title="Attach a public image URL"
+                title="Paste a public image URL"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">URL</span>
@@ -453,8 +530,26 @@ export function Composer({
               <button
                 type="button"
                 onClick={() => {
+                  closeOtherPopovers("ratio");
+                  setRatioPopoverOpen((prev) => !prev);
+                }}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition",
+                  ratioPopoverOpen || aspectRatio !== "auto"
+                    ? "border-[var(--border-strong)] bg-[var(--surface-elevated)] text-zinc-100"
+                    : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-zinc-100",
+                )}
+                title="Pick the image shape (aspect ratio)"
+              >
+                <Ratio className="h-3.5 w-3.5" />
+                <span>{ratioShortLabel}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  closeOtherPopovers("model");
                   setModelPopoverOpen((prev) => !prev);
-                  setUrlPopoverOpen(false);
                 }}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition",
@@ -462,7 +557,7 @@ export function Composer({
                     ? "border-[var(--border-strong)] bg-[var(--surface-elevated)] text-zinc-100"
                     : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-zinc-100",
                 )}
-                title="Choose image creation or editing model"
+                title="Choose which image creation or editing model to use"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 <span className="max-w-[130px] truncate">{activeModelBadge}</span>
@@ -478,10 +573,10 @@ export function Composer({
                     ? "border-amber-400/40 bg-amber-400/10 text-amber-200"
                     : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-zinc-100",
                 )}
-                title="Ask for approval before generating media (uses reviewBeforeGenerating)"
+                title="Pause and ask for your approval before generating an image"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Confirm first</span>
+                <span className="hidden sm:inline">Ask first</span>
               </button>
             </div>
 

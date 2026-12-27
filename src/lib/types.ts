@@ -5,6 +5,7 @@ import type {
   AgentConversation,
   AgentConversationItem,
   AgentFailure,
+  AgentGenerationSummary,
   AgentInputContent,
   AgentInputRequest,
   AgentMessage,
@@ -21,6 +22,7 @@ export type {
   AgentConversation,
   AgentConversationItem,
   AgentFailure,
+  AgentGenerationSummary,
   AgentInputContent,
   AgentInputRequest,
   AgentMessage,
@@ -29,6 +31,12 @@ export type {
   AgentResponse,
   AgentResponseView,
 };
+
+/** Runtime response from generationSummary may include pricingSettling. */
+export interface GenerationSummaryView extends AgentGenerationSummary {
+  pricingSettling?: boolean;
+  costLookupFailed?: boolean;
+}
 
 export interface PublicError {
   message: string;

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { AgentInputContent, AgentRequest } from "@fal-ai/client";
 import {
+  ASPECT_RATIO_VALUES,
+  DEFAULT_ASPECT_RATIO,
   DEFAULT_IMAGE_EDIT_MODEL,
   DEFAULT_TEXT_TO_IMAGE_MODEL,
   IMAGE_EDIT_MODEL_IDS,
@@ -40,6 +42,7 @@ const ChatRequestSchema = z.object({
   attachments: z.array(AttachmentSchema).max(8).optional(),
   imageModel: z.enum(TEXT_TO_IMAGE_MODEL_IDS).optional(),
   editModel: z.enum(IMAGE_EDIT_MODEL_IDS).optional(),
+  aspectRatio: z.enum(ASPECT_RATIO_VALUES).optional(),
   reviewBeforeGenerating: z.boolean().optional(),
   idempotencyKey: z.string().min(1).max(200).optional(),
 });
@@ -127,17 +130,18 @@ export async function POST(req: Request) {
     attachments = [],
     imageModel = DEFAULT_TEXT_TO_IMAGE_MODEL,
     editModel = DEFAULT_IMAGE_EDIT_MODEL,
+    aspectRatio = DEFAULT_ASPECT_RATIO,
     reviewBeforeGenerating,
     idempotencyKey,
   } = parsed.data;
 
-  // Use the official SDK override for text-to-image routing (tested live against
-  // fal-ai/flux/schnell). Avoid bracketed system-style suffixes because fal's
-  // content screen flags them as instruction overrides.
+  // Use official SDK overrides for text-to-image model and aspect ratio routing
+  // (avoid bracketed prompt suffixes, which fal's content screen rejects).
   const falOptions: NonNullable<AgentRequest["fal"]> = {
     on_ambiguity: "ask",
     generation_settings_overrides: {
       preferredModels: { "text-to-image": imageModel },
+      ...(aspectRatio !== "auto" ? { preferences: { aspect_ratio: aspectRatio } } : {}),
       ...(reviewBeforeGenerating ? { reviewBeforeGenerating: true } : {}),
     },
   };

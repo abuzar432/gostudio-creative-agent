@@ -1,8 +1,11 @@
 import {
+  ASPECT_RATIO_VALUES,
+  DEFAULT_ASPECT_RATIO,
   DEFAULT_IMAGE_EDIT_MODEL,
   DEFAULT_TEXT_TO_IMAGE_MODEL,
   IMAGE_EDIT_MODEL_IDS,
   TEXT_TO_IMAGE_MODEL_IDS,
+  type AspectRatioValue,
   type ImageEditModelId,
   type TextToImageModelId,
 } from "./models";
@@ -12,6 +15,7 @@ const THREADS_KEY = "gostudio.agent.threads.v1";
 const REVIEW_PREF_KEY = "gostudio.agent.reviewBeforeGenerating.v1";
 const IMAGE_MODEL_KEY = "gostudio.agent.imageModel.v1";
 const EDIT_MODEL_KEY = "gostudio.agent.editModel.v1";
+const ASPECT_RATIO_KEY = "gostudio.agent.aspectRatio.v1";
 
 function isBrowser(): boolean {
   return typeof window !== "undefined";
@@ -102,27 +106,34 @@ export function saveReviewPreference(enabled: boolean): void {
 export function loadModelPreferences(): {
   imageModel: TextToImageModelId;
   editModel: ImageEditModelId;
+  aspectRatio: AspectRatioValue;
 } {
   if (!isBrowser()) {
     return {
       imageModel: DEFAULT_TEXT_TO_IMAGE_MODEL,
       editModel: DEFAULT_IMAGE_EDIT_MODEL,
+      aspectRatio: DEFAULT_ASPECT_RATIO,
     };
   }
   try {
     const rawImage = window.localStorage.getItem(IMAGE_MODEL_KEY);
     const rawEdit = window.localStorage.getItem(EDIT_MODEL_KEY);
+    const rawRatio = window.localStorage.getItem(ASPECT_RATIO_KEY);
     const imageModel = (TEXT_TO_IMAGE_MODEL_IDS as readonly string[]).includes(rawImage ?? "")
       ? (rawImage as TextToImageModelId)
       : DEFAULT_TEXT_TO_IMAGE_MODEL;
     const editModel = (IMAGE_EDIT_MODEL_IDS as readonly string[]).includes(rawEdit ?? "")
       ? (rawEdit as ImageEditModelId)
       : DEFAULT_IMAGE_EDIT_MODEL;
-    return { imageModel, editModel };
+    const aspectRatio = (ASPECT_RATIO_VALUES as readonly string[]).includes(rawRatio ?? "")
+      ? (rawRatio as AspectRatioValue)
+      : DEFAULT_ASPECT_RATIO;
+    return { imageModel, editModel, aspectRatio };
   } catch {
     return {
       imageModel: DEFAULT_TEXT_TO_IMAGE_MODEL,
       editModel: DEFAULT_IMAGE_EDIT_MODEL,
+      aspectRatio: DEFAULT_ASPECT_RATIO,
     };
   }
 }
@@ -130,6 +141,7 @@ export function loadModelPreferences(): {
 export function saveModelPreferences(prefs: {
   imageModel?: TextToImageModelId;
   editModel?: ImageEditModelId;
+  aspectRatio?: AspectRatioValue;
 }): void {
   if (!isBrowser()) return;
   try {
@@ -138,6 +150,9 @@ export function saveModelPreferences(prefs: {
     }
     if (prefs.editModel) {
       window.localStorage.setItem(EDIT_MODEL_KEY, prefs.editModel);
+    }
+    if (prefs.aspectRatio) {
+      window.localStorage.setItem(ASPECT_RATIO_KEY, prefs.aspectRatio);
     }
   } catch {
     // Ignore storage errors.

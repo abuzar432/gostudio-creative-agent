@@ -1,18 +1,23 @@
 # GoStudio Agent
 
-An image-first AI creative agent web app built with **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS**, and the **fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`)**. Users describe images in natural language, pick from the six approved create/edit models, attach reference images or URLs, answer clarifying questions or approve plans inline, track generation progress in real time, and return to past sessions and generated images.
+An image-first AI creative agent web app built with **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS**, and the **fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`)**. Users describe images in natural language, choose their image shape and approved model, attach reference images or URLs, answer clarifying questions or approve plans inline, track generation progress and real session spend, and return to past sessions and generated images.
+
+- **Live app:** [gostudio-creative-agent-beta.vercel.app](https://gostudio-creative-agent-beta.vercel.app) *(protected by a reviewer login gate — login ID and password are shared in the submission email)*
+- **One-page write-up:** [WRITEUP.md](./WRITEUP.md)
 
 ---
 
 ## Version 1 — Shipped Now (Image Creation & Editing)
 
 - **End-to-end streaming chat thread:** Streams atomic `AgentResponseView` snapshots via `agent.responses.create()` + `agent.responses.stream()` over SSE, with starter prompts for first-time users.
-- **Scoped 6-model selector (image-only V1):** Routes text-to-image requests via `generation_settings_overrides.preferredModels["text-to-image"]` and image edits to the user's chosen edit model, strictly allowlisted on the server:
-  - **Create:** `fal-ai/flux/schnell` (default, fast & low-cost), `fal-ai/flux/dev`, `google/nano-banana-2.1`, `openai/gpt-image-2`
-  - **Edit:** `google/nano-banana-2.1/edit` (default), `openai/gpt-image-2/edit`
+- **Scoped 6-model selector (image-only V1):** Routes text-to-image requests via `generation_settings_overrides.preferredModels["text-to-image"]` and image edits to the chosen edit model, strictly allowlisted on the server with plain-English cues:
+  - **Create:** `fal-ai/flux/schnell` *(default, fast · low cost)*, `fal-ai/flux/dev`, `google/nano-banana-2.1`, `openai/gpt-image-2`
+  - **Edit** *(used automatically when attaching or referencing an image)*: `google/nano-banana-2.1/edit` *(default)*, `openai/gpt-image-2/edit`
+- **Image shape (aspect ratio) selector:** Plain-label options (`Auto`, `1:1 · Square`, `16:9 · Wide`, `9:16 · Tall`, `4:3 · Classic`, `3:4 · Portrait`) mapped to `generation_settings_overrides.preferences.aspect_ratio` so users stop regenerating wrong-shaped images.
+- **Live session spend pill:** Shows real image count and USD cost for the current thread using `agent.conversations.generationSummary()`, with a clickable per-model breakdown and automatic retry while latest pricing settles.
 - **Live progress, agent activity & cancel:** Renders `fal.operation` progress cards (shimmer/percentage states), a collapsible timeline of visible tool/reasoning activity, and a **Stop** button wired to `agent.responses.cancel()`.
 - **Rich image cards with zero-reupload iteration:** Click-to-expand lightbox + download, automatic refresh for expired signed URLs via `agent.artifacts.retrieve()`, and one-click **Use as reference** powered by `fal.input_artifact`.
-- **Interactive questions & approvals:** Sets `on_ambiguity: "ask"`, renders inline controls for `clarification` (option selectors + free text) and `approval` (`approve` / `reject`) via `agent.responses.answer()`, handles `pending_submission` retries, and exposes an opt-in **Confirm first** toggle (`reviewBeforeGenerating`).
+- **Interactive questions & approvals:** Sets `on_ambiguity: "ask"`, renders inline controls for `clarification` (option selectors + free text) and `approval` (`approve` / `reject`) via `agent.responses.answer()`, handles `pending_submission` retries, and exposes an opt-in **Ask first** toggle (`reviewBeforeGenerating`) with an inline helper note while enabled.
 - **Upload reference images or URLs:** Drag-and-drop or file picker uploads go through `/api/upload` using `fal.storage.upload()` (15 MB cap, PNG/JPEG/WebP/GIF validation); public `http(s)` image URLs attach directly as `input_image`.
 - **Conversation history & refresh recovery:** Sidebar to start, list, rename, delete, and reopen threads (`agent.conversations`). Stores the active conversation ID in `?c=<id>` and local thread metadata in `localStorage` so reloading mid-generation reopens the thread and reconnects to the live stream.
 - **Optional reviewer login gate:** Setting `APP_LOGIN_ID` and `APP_LOGIN_PASSWORD` protects all pages and API routes (except `/login`, `/api/auth/*`, and `/api/health`) with an HMAC-SHA256 signed `HttpOnly` session cookie verified in `src/proxy.ts`, Server Components, and every route handler.
@@ -22,7 +27,7 @@ An image-first AI creative agent web app built with **Next.js 16 (App Router)**,
 
 1. **Video generation & inline editing:** Excluded from V1 because the assignment key is image-only; `MediaCard` and `Lightbox` already include video playback scaffolding so video can ship cleanly once enabled.
 2. **Multi-user authentication & per-user database:** Upgrades V1's single reviewer login + `localStorage` thread index into full accounts with cross-device sync and per-user quotas.
-3. **Pre-run cost estimate & usage ledger:** Surfaces per-thread spend using `agent.conversations.generationSummary()` and estimated cost before running higher-priced models.
+3. **Pre-run cost estimates & budget caps:** Shows estimated spend *before* generating on higher-priced models and enforces optional per-session limits on top of V1's live spend tracker.
 4. **Saved skills (one-click reusable recipes):** Turns repeatable creative workflows (e.g., studio hero → lifestyle background → social crop) into one-click templates.
 5. **OpenUI structured forms:** Upgrades multi-question creative briefs and approval steps from simple inline cards into richer dynamic forms.
 6. **Audio & 3D generation players:** Adds dedicated waveform players and interactive 3D viewers for full multi-modal campaigns.
@@ -79,7 +84,9 @@ npm start           # Run production build locally
 
 ## Access & Deployment Notes
 
-- **Live deployment (Vercel):** Import the repository, set `FAL_KEY`, `APP_LOGIN_ID`, `APP_LOGIN_PASSWORD`, and `AUTH_SECRET` in Project Settings → Environment Variables, and deploy. No database is required for V1.
+- **Live link:** [https://gostudio-creative-agent-beta.vercel.app](https://gostudio-creative-agent-beta.vercel.app)
+- **Reviewer login:** Opens directly to the app's `/login` page (no Vercel SSO gate). Use the login ID and password shared in the submission email.
+- **Deploying your own copy on Vercel:** Import the repository, set `FAL_KEY`, `APP_LOGIN_ID`, `APP_LOGIN_PASSWORD`, and `AUTH_SECRET` in Project Settings → Environment Variables, and deploy. No database is required for V1.
 - **Privacy & key hygiene:** Because V1 indexes only conversation IDs created in the reviewer's browser (`localStorage`), it does not expose global `agent.conversations.list()` history. `FAL_KEY` is read strictly inside server route handlers.
 
 ## Project Structure
@@ -96,16 +103,19 @@ src/
 │       ├── health/route.ts                # Boolean FAL_KEY configuration check
 │       ├── auth/login/route.ts            # Constant-time credential verify + HttpOnly cookie
 │       ├── auth/logout/route.ts           # Clears session cookie
-│       ├── chat/route.ts                  # Creates response (allowlisted models) + SSE stream
+│       ├── chat/route.ts                  # Creates response (allowlisted models + ratio) + SSE
 │       ├── upload/route.ts                # Validates & uploads images via fal.storage
 │       ├── artifacts/[id]/route.ts        # Refreshes expiring artifact URLs
-│       ├── conversations/[id]/route.ts    # Hydrates history, renames, deletes threads
+│       ├── conversations/[id]/
+│       │   ├── route.ts                   # Hydrates history, renames, deletes threads
+│       │   └── summary/route.ts           # Fetches real per-thread spend from fal
 │       └── responses/[id]/
 │           ├── stream/route.ts            # Reconnects SSE stream for active runs
 │           ├── answer/route.ts            # Submits clarification/approval + resumes stream
 │           └── cancel/route.ts            # Cancels an in-flight agent run
 ├── components/
-│   ├── StudioApp.tsx                      # Top-level state, SSE, model prefs, URL recovery
+│   ├── StudioApp.tsx                      # Top-level state, SSE, prefs, spend, URL recovery
+│   ├── SpendBadge.tsx                     # Live header spend pill + per-model breakdown
 │   ├── LoginForm.tsx                      # Dark studio login form
 │   ├── Sidebar.tsx                        # Session list, rename/delete, sign out
 │   ├── EmptyState.tsx                     # First-run welcome & image starter prompts
@@ -115,9 +125,9 @@ src/
 │   ├── OperationCard.tsx                  # Live generation progress card
 │   ├── ActivityDrawer.tsx                 # Collapsible tool/reasoning step timeline
 │   ├── InputRequestCard.tsx               # Inline clarification & approval controls
-│   └── Composer.tsx                       # Prompt input, upload, URL, model picker, confirm toggle
+│   └── Composer.tsx                       # Prompt, upload, URL, ratio, model picker, Ask first
 └── lib/
-    ├── models.ts                          # Strict 6-model allowlist (4 create, 2 edit)
+    ├── models.ts                          # Strict 6-model allowlist & aspect ratio options
     ├── types.ts                           # Shared client/UI types
     ├── thread.ts                          # Duplicate-free snapshot/history projection
     ├── storage.ts                         # Safe localStorage helpers

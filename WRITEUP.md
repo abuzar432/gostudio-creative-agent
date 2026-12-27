@@ -14,10 +14,11 @@ Thin chat wrappers over image APIs fail real users in four predictable ways:
 Every V1 feature maps to those four problems and runs on the **fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`)**:
 
 - **First-run studio & streaming chat:** Starter prompt cards explain capabilities immediately; `agent.responses.create()` + `agent.responses.stream()` stream full snapshots over SSE.
-- **Scoped 6-model picker (image-only V1):** Matches the assignment key strictly — defaulting to `fal-ai/flux/schnell` (verified live at `$0.003`/image) alongside `fal-ai/flux/dev`, `google/nano-banana-2.1`, and `openai/gpt-image-2` for creation, plus `google/nano-banana-2.1/edit` and `openai/gpt-image-2/edit` for reference editing.
+- **Scoped 6-model picker & image shape (image-only V1):** Matches the assignment key strictly — defaulting to `fal-ai/flux/schnell` (verified live at `$0.003`/image) alongside `fal-ai/flux/dev`, `google/nano-banana-2.1`, and `openai/gpt-image-2` for creation, plus `google/nano-banana-2.1/edit` and `openai/gpt-image-2/edit` for reference editing — paired with plain-label aspect ratio presets (`preferences.aspect_ratio`) so users avoid wasting credits on wrong-shaped outputs.
+- **Live session spend pill:** Surfaces actual per-thread image count and USD cost via `agent.conversations.generationSummary()` with a per-model breakdown and auto-retry while pricing settles.
 - **Live progress, activity & cancel:** `fal.operation` items render as progress cards with shimmer/percentage states; `response.fal.activities` renders as a collapsible timeline; **Stop** calls `agent.responses.cancel()`.
 - **Media cards & one-click iteration:** Images open in a lightbox with download, expired signed URLs refresh via `agent.artifacts.retrieve()`, and **Use as reference** attaches any output via `fal.input_artifact` without re-uploading.
-- **Clarification & approval loop:** Sets `on_ambiguity: "ask"` and renders inline controls for `clarification` and `approval` (`agent.responses.answer()`), handles `pending_submission` retries, and exposes an opt-in **Confirm first** toggle (`reviewBeforeGenerating`).
+- **Clarification & approval loop:** Sets `on_ambiguity: "ask"` and renders inline controls for `clarification` and `approval` (`agent.responses.answer()`), handles `pending_submission` retries, and exposes an opt-in **Ask first** toggle (`reviewBeforeGenerating`) with a clear inline helper note while enabled.
 - **Reference uploads & URLs:** Local image uploads (15 MB cap, PNG/JPEG/WebP/GIF) run server-side via `fal.storage.upload()` so `FAL_KEY` never leaves the server. Public image URLs attach directly as `input_image`.
 - **History & refresh recovery:** Loads history via `agent.conversations.retrieve()` and `items.list()`. Storing `?c=<conversationId>` lets a reload mid-generation reopen the thread and reconnect to `GET /api/responses/[id]/stream`.
 - **Hosted reviewer login gate:** Optional `APP_LOGIN_ID` + `APP_LOGIN_PASSWORD` protection using an HMAC-SHA256 `HttpOnly` cookie verified across `src/proxy.ts`, Server Components, and every protected API handler so a public live link never exposes limited credits.
@@ -27,7 +28,7 @@ Every V1 feature maps to those four problems and runs on the **fal Agent SDK (`@
 
 1. **Video generation & editing** — Excluded because the test key is image-only; video player support is already scaffolded in `MediaCard` and `Lightbox` for quick activation later.
 2. **Multi-user auth & per-user database** — Upgrades the single reviewer login + `localStorage` thread index into full accounts with cross-device sync and per-user quotas.
-3. **Cost estimate & usage ledger** — Surfaces per-thread spend using `agent.conversations.generationSummary()` and pre-run estimates to eliminate billing surprises.
+3. **Pre-run cost estimates & budget caps** — Surfaces estimated spend *before* running higher-priced models and optional session caps on top of V1's live spend tracker.
 4. **Saved skills (one-click recipes)** — Lets returning creators run repeatable workflows in a single click.
 5. **OpenUI structured forms** — Replaces plain inline cards with dynamic forms for multi-parameter briefs and approvals.
 6. **Audio & 3D generation players** — Adds native waveform players and 3D viewers for multi-modal campaigns.

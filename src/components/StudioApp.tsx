@@ -11,6 +11,7 @@ import type {
   AgentInputContent,
   AgentResponseView,
   AttachmentDraft,
+  GenerationSummaryView,
   PublicError,
   SseEvent,
   ThreadSummary,
@@ -22,8 +23,10 @@ import {
   isResponseAwaitingInput,
 } from "@/lib/thread";
 import {
+  DEFAULT_ASPECT_RATIO,
   DEFAULT_IMAGE_EDIT_MODEL,
   DEFAULT_TEXT_TO_IMAGE_MODEL,
+  type AspectRatioValue,
   type ImageEditModelId,
   type TextToImageModelId,
 } from "@/lib/models";
@@ -42,6 +45,7 @@ import { Composer } from "./Composer";
 import { EmptyState } from "./EmptyState";
 import { Lightbox } from "./Lightbox";
 import { Sidebar } from "./Sidebar";
+import { SpendBadge } from "./SpendBadge";
 import { ThreadView } from "./ThreadView";
 
 interface LastAttempt {
@@ -92,7 +96,9 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
   const [attachments, setAttachments] = useState<AttachmentDraft[]>([]);
   const [imageModel, setImageModel] = useState<TextToImageModelId>(DEFAULT_TEXT_TO_IMAGE_MODEL);
   const [editModel, setEditModel] = useState<ImageEditModelId>(DEFAULT_IMAGE_EDIT_MODEL);
+  const [aspectRatio, setAspectRatio] = useState<AspectRatioValue>(DEFAULT_ASPECT_RATIO);
   const [reviewBeforeGenerating, setReviewBeforeGenerating] = useState(false);
+  const [threadSummary, setThreadSummary] = useState<GenerationSummaryView | null>(null);
 
   const [isLoadingThread, setIsLoadingThread] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -113,6 +119,50 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
 
   const abortRef = useRef<AbortController | null>(null);
   const activeThreadIdRef = useRef<string | null>(null);
+  const summaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearSummaryTimer = useCallback(() => {
+    if (summaryTimerRef.current) {
+      clearTimeout(summaryTimerRef.current);
+      summaryTimerRef.current = null;
+    }
+  }, []);
+
+  const fetchThreadSummary = useCallback(
+    async (conversationId: string) => {
+      clearSummaryTimer();
+
+      const load = async (allowRetry: boolean) => {
+        try {
+          const res = await fetch(
+            `/api/conversations/${encodeURIComponent(conversationId)}/summary`,
+            { cache: "no-store" },
+          );
+          if (!res.ok) return;
+          const data = (await res.json()) as { summary?: GenerationSummaryView };
+          if (activeThreadIdRef.current !== conversationId || !data.summary) return;
+          setThreadSummary(data.summary);
+
+          // Retry once after 6s when fal reports the latest generation cost is still settling.
+          const stillSettling =
+            Boolean(data.summary.pricingSettling) ||
+            (data.summary.totalCount > 0 && data.summary.unpricedRequestCount > 0);
+          if (allowRetry && stillSettling) {
+            summaryTimerRef.current = setTimeout(() => {
+              if (activeThreadIdRef.current === conversationId) {
+                void load(false);
+              }
+            }, 6000);
+          }
+        } catch {
+          // Spend display is informative only; swallow network errors quietly.
+        }
+      };
+
+      await load(true);
+    },
+    [clearSummaryTimer],
+  );
 
   const syncConversationUrl = useCallback((conversationId: string | null) => {
     if (typeof window === "undefined") return;
@@ -215,9 +265,10 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
             activeResponseId: null,
           }),
         );
+        void fetchThreadSummary(conversationId);
       }
     },
-    [syncConversationUrl],
+    [fetchThreadSummary, syncConversationUrl],
   );
 
   const reconnectStream = useCallback(
@@ -272,6 +323,8 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
   const handleSelectThread = useCallback(
     async (threadId: string) => {
       stopLocalObservation();
+      clearSummaryTimer();
+      setThreadSummary(null);
       setActiveThreadId(threadId);
       activeThreadIdRef.current = threadId;
       syncConversationUrl(threadId);
@@ -342,6 +395,7 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
         } else if (resumeId) {
           setActiveResponseId(resumeId);
         }
+        void fetchThreadSummary(threadId);
       } catch (error) {
         setStreamError({
           message:
@@ -356,11 +410,13 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
         }
       }
     },
-    [reconnectStream, redirectToLogin, stopLocalObservation, syncConversationUrl],
+    [clearSummaryTimer, fetchThreadSummary, reconnectStream, redirectToLogin, stopLocalObservation, syncConversationUrl],
   );
 
   const handleNewChat = useCallback(() => {
     stopLocalObservation();
+    clearSummaryTimer();
+    setThreadSummary(null);
     setActiveThreadId(null);
     activeThreadIdRef.current = null;
     syncConversationUrl(null);
@@ -373,7 +429,7 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
     setLastAttempt(null);
     setAttachments([]);
     setPrompt("");
-  }, [stopLocalObservation, syncConversationUrl]);
+  }, [clearSummaryTimer, stopLocalObservation, syncConversationUrl]);
 
   // Hydrate browser-only state, check server configuration, and reopen ?c=<id> on mount.
   useEffect(() => {
@@ -388,6 +444,7 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
         setReviewBeforeGenerating(savedReview);
         setImageModel(savedModels.imageModel);
         setEditModel(savedModels.editModel);
+        setAspectRatio(savedModels.aspectRatio);
         if (window.innerWidth < 768) {
           setSidebarOpen(false);
         }
@@ -415,8 +472,9 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
     return () => {
       cancelled = true;
       abortRef.current?.abort();
+      clearSummaryTimer();
     };
-  }, [handleSelectThread]);
+  }, [clearSummaryTimer, handleSelectThread]);
 
   const sendPrompt = useCallback(
     async (
@@ -464,6 +522,7 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
             }),
             imageModel,
             editModel,
+            aspectRatio,
             reviewBeforeGenerating,
             idempotencyKey: crypto.randomUUID(),
           }),
@@ -515,6 +574,7 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
     },
     [
       applySseEvent,
+      aspectRatio,
       editModel,
       imageModel,
       isStreaming,
@@ -736,6 +796,11 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
     saveModelPreferences({ editModel: next });
   }, []);
 
+  const handleAspectRatioChange = useCallback((next: AspectRatioValue) => {
+    setAspectRatio(next);
+    saveModelPreferences({ aspectRatio: next });
+  }, []);
+
   const handleSignOut = useCallback(async () => {
     stopLocalObservation();
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -789,6 +854,7 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
           </div>
 
           <div className="flex items-center gap-2">
+            <SpendBadge summary={threadSummary} />
             {configured === true && (
               <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 sm:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
@@ -858,8 +924,10 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
           }
           imageModel={imageModel}
           editModel={editModel}
+          aspectRatio={aspectRatio}
           onImageModelChange={handleImageModelChange}
           onEditModelChange={handleEditModelChange}
+          onAspectRatioChange={handleAspectRatioChange}
           reviewBeforeGenerating={reviewBeforeGenerating}
           onToggleReview={handleToggleReview}
           isBusy={isBusy}
