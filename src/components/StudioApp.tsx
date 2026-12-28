@@ -837,7 +837,7 @@ export function StudioApp({ authEnabled = false }: { authEnabled?: boolean }) {
         onSignOut={() => void handleSignOut()}
       />
 
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <button

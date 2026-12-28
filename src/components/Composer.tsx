@@ -200,10 +200,10 @@ export function Composer({
   const ratioShortLabel = getAspectRatioShortLabel(aspectRatio);
 
   return (
-    <div className="border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 pb-4 pt-3 backdrop-blur">
+    <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 pb-3 pt-2.5 backdrop-blur">
       <div className="relative mx-auto w-full max-w-3xl">
         {ratioPopoverOpen && (
-          <div className="mb-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3.5 shadow-xl">
+          <div className="absolute bottom-full left-0 right-0 z-20 mb-2 max-h-[60dvh] overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3.5 shadow-2xl">
             <div className="flex items-center justify-between gap-2 pb-2.5">
               <div>
                 <p className="text-xs font-semibold text-zinc-100">Image shape</p>
@@ -254,7 +254,7 @@ export function Composer({
         )}
 
         {modelPopoverOpen && (
-          <div className="mb-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3.5 shadow-xl">
+          <div className="absolute bottom-full left-0 right-0 z-20 mb-2 max-h-[60dvh] overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3.5 shadow-2xl">
             <div className="flex items-center justify-between gap-2 pb-2.5">
               <div>
                 <p className="text-xs font-semibold text-zinc-100">Model preferences</p>
@@ -346,7 +346,7 @@ export function Composer({
         {urlPopoverOpen && (
           <form
             onSubmit={handleAddUrl}
-            className="mb-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3 shadow-xl"
+            className="absolute bottom-full left-0 right-0 z-20 mb-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-2 pb-2">
               <span className="text-xs font-medium text-zinc-200">Attach public image URL</span>
@@ -386,7 +386,7 @@ export function Composer({
         )}
 
         {reviewBeforeGenerating && (
-          <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-3 py-1.5 text-[11px] text-amber-200">
+          <div className="mb-2 flex items-center gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-3 py-1 text-[11px] text-amber-200">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-amber-300" />
             <span>The agent will ask your approval before generating an image.</span>
           </div>
